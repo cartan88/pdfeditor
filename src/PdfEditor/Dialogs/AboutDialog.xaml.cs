@@ -54,8 +54,19 @@ public partial class AboutDialog : Window
     private readonly bool _installed;
     private Action _cardAction;
 
+    private static readonly (Color Background, Color Border, Color Accent)
+        Green = (Color.FromRgb(0xF0, 0xFD, 0xF4), Color.FromRgb(0xBB, 0xF7, 0xD0), Color.FromRgb(0x16, 0xA3, 0x4A)),
+        Blue = (Color.FromRgb(0xEF, 0xF6, 0xFF), Color.FromRgb(0xBF, 0xDB, 0xFE), Color.FromRgb(0x25, 0x63, 0xEB)),
+        Amber = (Color.FromRgb(0xFF, 0xFB, 0xEB), Color.FromRgb(0xFD, 0xE6, 0x8A), Color.FromRgb(0xB4, 0x53, 0x09));
+
     /// <summary>What the user asked for; the caller performs it once the dialog has closed.</summary>
     public Action RequestedAction { get; private set; }
+
+    /// <summary>
+    /// Checks for (and downloads) a newer version, returning it or null if up to date. When set, "Check now" runs it
+    /// here and shows the result in the dialog; otherwise the dialog closes and asks the caller to check.
+    /// </summary>
+    public Func<Task<string?>>? CheckForUpdates { get; init; }
 
     private void ShowUpdateState(string icon, string title, string detail, string button, Action action, Color background, Color border, Color accent)
     {
@@ -70,15 +81,47 @@ public partial class AboutDialog : Window
         _cardAction = action;
     }
 
-    private void UpdateAction_Click(object sender, RoutedEventArgs e)
+    private async void UpdateAction_Click(object sender, RoutedEventArgs e)
     {
         if (!_installed && _cardAction == Action.None)
         {
             OpenUrl(AppUpdater.ReleasesPage + "/latest");
             return;
         }
+        if (_cardAction == Action.CheckForUpdates && CheckForUpdates != null)
+        {
+            await CheckHereAsync();
+            return;
+        }
         RequestedAction = _cardAction;
         DialogResult = true;
+    }
+
+    /// <summary>Checks for updates without leaving the dialog: the card shows progress and then the result.</summary>
+    internal async Task CheckHereAsync()
+    {
+        UpdateAction.IsEnabled = false;
+        UpdateAction.Content = "Checking…";
+        UpdateDetail.Text = "Looking for a newer version…";
+        try
+        {
+            var version = await CheckForUpdates!();
+            if (version == null)
+                ShowUpdateState("✓", "You have the latest version", $"PDF Editor {AppUpdater.CurrentVersion} is up to date.",
+                    "Check again", Action.CheckForUpdates, Green.Background, Green.Border, Green.Accent);
+            else
+                ShowUpdateState("⬆", $"Version {version} is ready", "It has been downloaded. Restart PDF Editor to start using it.",
+                    "Restart now", Action.RestartToUpdate, Blue.Background, Blue.Border, Blue.Accent);
+        }
+        catch (Exception ex)
+        {
+            ShowUpdateState("!", "Couldn't check for updates", $"Check your internet connection and try again. ({ex.Message})",
+                "Try again", Action.CheckForUpdates, Amber.Background, Amber.Border, Amber.Accent);
+        }
+        finally
+        {
+            UpdateAction.IsEnabled = true;
+        }
     }
 
     private void Copy_Click(object sender, RoutedEventArgs e)

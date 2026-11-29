@@ -397,7 +397,17 @@ public partial class MainWindow : Window
 
     private void About_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new AboutDialog(Updater.IsInstalled, UserSettings.Load().CheckForUpdates, Updater.ReadyVersion) { Owner = this };
+        var dlg = new AboutDialog(Updater.IsInstalled, UserSettings.Load().CheckForUpdates, Updater.ReadyVersion)
+        {
+            Owner = this,
+            // "Check now" shows its progress and result in the dialog instead of closing it.
+            CheckForUpdates = async () =>
+            {
+                var version = await Updater.CheckAndDownloadAsync();
+                if (version != null) ShowUpdateReady(version);
+                return version;
+            },
+        };
         dlg.ShowDialog();
         switch (dlg.RequestedAction)
         {

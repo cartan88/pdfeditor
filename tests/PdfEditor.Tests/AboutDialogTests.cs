@@ -41,4 +41,48 @@ public class AboutDialogTests
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(dlg)!);
         Assert.Equal(AboutDialog.Action.None, dlg.RequestedAction); // nothing happens until a button is clicked
     });
+
+    private static bool Enabled(AboutDialog dlg, string name) => ((System.Windows.UIElement)dlg.FindName(name)).IsEnabled;
+
+    [Fact]
+    public Task CheckNowShowsProgressAndTheResultInTheDialog() => Ui.Run(async () =>
+    {
+        // Reported: "Check now" seemed to do nothing. It closed the dialog and reported back only seconds later.
+        var reply = new TaskCompletionSource<string?>();
+        var dlg = new AboutDialog(installed: true, autoCheck: true, readyVersion: null) { CheckForUpdates = () => reply.Task };
+
+        var check = dlg.CheckHereAsync();
+        Assert.Equal("Checking…", Button(dlg, "UpdateAction"));
+        Assert.False(Enabled(dlg, "UpdateAction"));
+
+        reply.SetResult(null);
+        await check;
+        Assert.Equal("You have the latest version", Text(dlg, "UpdateTitle"));
+        Assert.Equal("Check again", Button(dlg, "UpdateAction"));
+        Assert.True(Enabled(dlg, "UpdateAction"));
+        Assert.Equal(AboutDialog.Action.None, dlg.RequestedAction); // the dialog stays open
+    });
+
+    [Fact]
+    public Task CheckNowOffersARestartWhenAnUpdateIsFound() => Ui.Run(async () =>
+    {
+        var dlg = new AboutDialog(installed: true, autoCheck: false, readyVersion: null) { CheckForUpdates = () => Task.FromResult<string?>("9.9.9") };
+        await dlg.CheckHereAsync();
+        Assert.Equal("Version 9.9.9 is ready", Text(dlg, "UpdateTitle"));
+        Assert.Equal("Restart now", Button(dlg, "UpdateAction"));
+    });
+
+    [Fact]
+    public Task CheckNowExplainsAFailedCheck() => Ui.Run(async () =>
+    {
+        var dlg = new AboutDialog(installed: true, autoCheck: true, readyVersion: null)
+        {
+            CheckForUpdates = () => Task.FromException<string?>(new System.Net.Http.HttpRequestException("No such host is known.")),
+        };
+        await dlg.CheckHereAsync();
+        Assert.Equal("Couldn't check for updates", Text(dlg, "UpdateTitle"));
+        Assert.Contains("No such host is known.", Text(dlg, "UpdateDetail"));
+        Assert.Equal("Try again", Button(dlg, "UpdateAction"));
+        Assert.True(Enabled(dlg, "UpdateAction"));
+    });
 }
