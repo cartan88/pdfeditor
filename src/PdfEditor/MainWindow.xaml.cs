@@ -97,6 +97,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         ConfirmExternalFiles = AskToLoadExternalFiles;
         AskPassword = ShowPasswordDialog;
+        // Keep the title bar on screen when the default size is taller or wider than the screen's usable area.
+        SourceInitialized += (s, e) => WindowPlacement.KeepOnScreen(this);
+        Loaded += (s, e) => WindowPlacement.KeepOnScreen(this);
         _renderTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(120), DispatcherPriority.Background, (s, e) =>
         {
             _renderTimer!.Stop();
