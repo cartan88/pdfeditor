@@ -48,12 +48,29 @@ public class PdfRendererTests
         var doc = await Windows.Data.Pdf.PdfDocument.LoadFromStreamAsync(ras);
         var raw = new Windows.Storage.Streams.InMemoryRandomAccessStream();
         using (var p = doc.GetPage(0))
-            await p.RenderToStreamAsync(raw, new Windows.Data.Pdf.PdfPageRenderOptions { DestinationWidth = 500, BitmapEncoderId = Windows.Graphics.Imaging.BitmapEncoder.BmpEncoderId });
+            await p.RenderToStreamAsync(raw, new Windows.Data.Pdf.PdfPageRenderOptions
+            {
+                // The same request the renderer makes: Windows measures the width in DIPs, scaled by display scaling.
+                DestinationWidth = (uint)Math.Round(500 / r.OutputScale),
+                BitmapEncoderId = Windows.Graphics.Imaging.BitmapEncoder.BmpEncoderId,
+            });
         var encoded = new byte[raw.Size];
         using (var s = raw.AsStreamForRead()) s.ReadExactly(encoded);
         var wic = BitmapFrame.Create(new MemoryStream(encoded), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
 
         Assert.Equal(Pixels(wic), Pixels(mine));
+    });
+
+    [Fact]
+    public Task RendersTheRequestedWidthAtAnyDisplayScaling() => Ui.Run(async () =>
+    {
+        // Windows measures the requested width in DIPs: at 200% display scaling pages came out twice as wide
+        // (four times the memory). The renderer compensates, so bitmaps are the requested size.
+        using var r = await PdfRenderer.LoadAsync(Pages(), null);
+        foreach (int width in new[] { 612, 1000, 1601 })
+            Assert.InRange((await r.RenderAsync(0, width)).PixelWidth, width - 2, width + 2); // rounding at e.g. 125%
+        var part = await r.RenderAsync(0, 640, new Rect(0.3, 0.2, 0.4, 0.35));
+        Assert.InRange(part.PixelWidth, 638, 642);
     });
 
     [Fact]

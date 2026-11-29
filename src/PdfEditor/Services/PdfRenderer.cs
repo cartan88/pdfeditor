@@ -14,11 +14,21 @@ public sealed class PdfRenderer : IDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _disposed;
 
-    private PdfRenderer(WinPdfDocument doc, InMemoryRandomAccessStream source)
+    /// <summary>
+    /// Bitmap pixels produced per unit of <c>DestinationWidth</c>. Windows measures that width in DIPs, so with
+    /// display scaling at 200% it returns bitmaps twice as wide (four times the pixels) as requested.
+    /// </summary>
+    private readonly double _scale;
+
+    private PdfRenderer(WinPdfDocument doc, InMemoryRandomAccessStream source, double scale)
     {
         _doc = doc;
         _source = source;
+        _scale = scale;
     }
+
+    /// <summary>Bitmap pixels per requested unit of width (1 at 100% display scaling, 2 at 200%).</summary>
+    public double OutputScale => _scale;
 
     public int PageCount => (int)_doc.PageCount;
 
@@ -36,7 +46,37 @@ public sealed class PdfRenderer : IDisposable
         var doc = string.IsNullOrEmpty(password)
             ? await WinPdfDocument.LoadFromStreamAsync(ras)
             : await WinPdfDocument.LoadFromStreamAsync(ras, password);
-        return new PdfRenderer(doc, ras);
+        return new PdfRenderer(doc, ras, await MeasureScaleAsync(doc));
+    }
+
+    /// <summary>
+    /// Renders a small thumbnail once to learn how many pixels Windows produces per requested unit, rather than
+    /// guessing which display-scaling setting it applies.
+    /// </summary>
+    private static async Task<double> MeasureScaleAsync(WinPdfDocument doc)
+    {
+        const uint probeWidth = 100;
+        if (doc.PageCount == 0) return 1;
+        try
+        {
+            using var page = doc.GetPage(0);
+            using var output = new InMemoryRandomAccessStream();
+            await page.RenderToStreamAsync(output, new PdfPageRenderOptions
+            {
+                DestinationWidth = probeWidth,
+                BitmapEncoderId = Windows.Graphics.Imaging.BitmapEncoder.BmpEncoderId,
+            });
+            output.Seek(0);
+            using var s = output.AsStreamForRead();
+            var header = new byte[26];
+            s.ReadExactly(header);
+            int width = BitConverter.ToInt32(header, 18);
+            return width > 0 ? width / (double)probeWidth : 1;
+        }
+        catch (Exception)
+        {
+            return 1; // assume no scaling; pages are then only larger than needed
+        }
     }
 
     /// <summary>Renders a page, or part of it, to a bitmap <paramref name="pixelWidth"/> pixels wide.</summary>
@@ -54,7 +94,8 @@ public sealed class PdfRenderer : IDisposable
             using var output = new InMemoryRandomAccessStream();
             var options = new PdfPageRenderOptions
             {
-                DestinationWidth = (uint)Math.Clamp(pixelWidth, 16, 8000),
+                // Asked for in Windows' units so the bitmap comes out pixelWidth pixels wide.
+                DestinationWidth = (uint)Math.Clamp(Math.Round(pixelWidth / _scale), 16, 8000 / _scale),
                 // BMP is far cheaper to encode and decode than the default PNG.
                 BitmapEncoderId = Windows.Graphics.Imaging.BitmapEncoder.BmpEncoderId,
             };
