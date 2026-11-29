@@ -2,7 +2,7 @@
 
 A Windows desktop app for filling in PDF forms and signing them.
 
-**Install it:** run `PdfEditor-Setup.exe` from the [latest release](https://github.com/cartan88/pdfeditor/releases/latest). It installs for the current Windows account only (no admin rights), adds Start menu and desktop shortcuts, and **updates itself**: new versions download in the background, and the status bar offers to restart into them (otherwise they install when the app closes). Help › Check for updates… checks on demand; Help › Check for updates automatically turns the startup check off. Copies run from the zip or a build folder never contact GitHub.
+**Install it:** run `PdfEditor-Setup.exe` from the [latest release](https://github.com/cartan88/pdfeditor/releases/latest). It installs for the current Windows account only (no admin rights), adds Start menu and desktop shortcuts and a **PDF Editor** entry in Explorer's *Open with* menu for PDFs (the default PDF app isn't changed), and **updates itself**: new versions download in the background, and the status bar offers to restart into them (otherwise they install when the app closes). Help › Check for updates… checks on demand; Help › Check for updates automatically turns the startup check off. Copies run from the zip or a build folder never contact GitHub.
 
 The release also has `PdfEditor-Windows-x64.zip`, a portable copy that doesn't update itself. For development, `publish\PdfEditor.exe` needs the .NET 10 Desktop Runtime.
 You can drag a PDF onto the exe or the window, or use it with *Open with…*.

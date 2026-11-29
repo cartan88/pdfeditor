@@ -16,6 +16,8 @@ public partial class App : Application
         if (e.Args.Length > 0)
             _ = window.OpenAsync(e.Args[0]);
         _ = window.CheckForUpdatesInBackgroundAsync();
+        // Installed copies refresh their Open with entry in case another copy took it over since.
+        if (window.Updater.IsInstalled) _ = Task.Run(PdfEditor.Services.OpenWithRegistration.RegisterThisApp);
     }
 
     private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
